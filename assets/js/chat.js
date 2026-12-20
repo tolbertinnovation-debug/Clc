@@ -20,6 +20,10 @@
     // Give up on the AI after this long and use the built-in answer instead.
     timeoutMs: 40000
   };
+  // Grandpa AI's own voice: read answers aloud and understand spoken questions.
+  // Same server, next to /api/ask. Leave empty to use the device's own voice.
+  CHAT_CONFIG.speakEndpoint = CHAT_CONFIG.endpoint.replace(/\/ask$/, "/speak");
+  CHAT_CONFIG.listenEndpoint = CHAT_CONFIG.endpoint.replace(/\/ask$/, "/listen");
 
   var WHATSAPP = "231779230549";
   var ICON = "assets/img/chat-jesus-96.webp", ICON_2X = "assets/img/chat-jesus-192.webp";
@@ -126,6 +130,7 @@
   var synth = window.speechSynthesis;
   var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   var speakingBtn = null;
+  var CAN_RECORD = !!(CHAT_CONFIG.listenEndpoint && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 
   function plainText(markdown) {
     return markdown
@@ -170,31 +175,73 @@
     if (cur.trim()) out.push(cur);
     return out;
   }
-  function setListenState(btn, on) {
+  function setListenState(btn, state) {   // state: false, "loading" or true
     if (!btn) return;
-    btn.classList.toggle("clc-on", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-    btn.querySelector("span").textContent = on ? "Stop" : "Listen";
+    btn.classList.toggle("clc-on", state === true);
+    btn.classList.toggle("clc-loading", state === "loading");
+    btn.setAttribute("aria-pressed", state ? "true" : "false");
+    btn.querySelector("span").textContent = state === "loading" ? "Loading…" : state ? "Stop" : "Listen";
   }
+
+  // One shared player. Phones only let a page play sound right after a tap,
+  // so it is "unlocked" with a silent sound during the tap, before the voice arrives.
+  var player = window.Audio ? new Audio() : null;
+  var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  function unlockAudio() {
+    if (!player || player.dataset.unlocked) return;
+    player.dataset.unlocked = "1";
+    try { player.src = SILENT; var pr = player.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
+  }
+  var speakToken = 0;
+
   function stopSpeaking() {
+    speakToken++;
     if (synth) synth.cancel();
+    if (player) { player.pause(); player.onended = player.onerror = null; }
     setListenState(speakingBtn, false);
     speakingBtn = null;
   }
+  function done(btn) { if (speakingBtn === btn) { setListenState(btn, false); speakingBtn = null; } }
+
   function speak(markdown, btn) {
-    if (!synth) return;
     stopSpeaking();
-    var pieces = chunks(plainText(markdown));
+    var text = plainText(markdown);
+    if (!text) return;
+    speakingBtn = btn || null;
+    if (!CHAT_CONFIG.speakEndpoint || !player) return deviceSpeak(text, btn);
+    var token = speakToken;
+    var cached = btn && btn.dataset.audio;
+    setListenState(btn, cached ? true : "loading");
+    var got = cached ? Promise.resolve(cached) : fetch(CHAT_CONFIG.speakEndpoint, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text })
+    }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(function (blob) { var url = URL.createObjectURL(blob); if (btn) btn.dataset.audio = url; return url; });
+    got.then(function (url) {
+      if (token !== speakToken) return;          // stopped or replaced meanwhile
+      setListenState(btn, true);
+      player.onended = function () { done(btn); };
+      player.onerror = function () { done(btn); };
+      player.src = url;
+      return player.play();
+    }).catch(function (e) {
+      if (token !== speakToken) return;
+      console.warn("Grandpa voice unavailable, using the device voice:", e);
+      deviceSpeak(text, btn);
+    });
+  }
+
+  function deviceSpeak(text, btn) {
+    if (!synth) { done(btn); return; }
+    var pieces = chunks(text);
     if (!pieces.length) return;
     var voice = pickVoice();
-    speakingBtn = btn || null;
-    setListenState(speakingBtn, true);
+    setListenState(btn, true);
     pieces.forEach(function (piece, i) {
       var u = new SpeechSynthesisUtterance(piece);
       if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "en-US";
       u.rate = 0.88;   // unhurried, like an elder telling a story
       u.pitch = 0.8;   // a little deeper
-      if (i === pieces.length - 1) u.onend = u.onerror = function () { if (speakingBtn === btn) { setListenState(btn, false); speakingBtn = null; } };
+      if (i === pieces.length - 1) u.onend = u.onerror = function () { done(btn); };
       synth.speak(u);
     });
   }
@@ -258,7 +305,11 @@
     ".clc-listen{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 11px;border:1px solid var(--line,#e4e1d8);border-radius:999px;background:var(--ivory,#fbf8f1);color:var(--navy,#0b1b3f);font:700 12.5px/1 var(--sans,system-ui);cursor:pointer}",
     ".clc-listen:hover{border-color:var(--gold,#f4b400)}",
     ".clc-listen.clc-on{background:var(--navy,#0b1b3f);border-color:var(--navy,#0b1b3f);color:#fff}",
-    ".clc-listen.clc-on svg{animation:clcPulse 1s infinite}",
+    ".clc-listen.clc-on svg,.clc-listen.clc-loading svg{animation:clcPulse 1s infinite}",
+    ".clc-listen.clc-loading{opacity:.75;cursor:progress}",
+    ".clc-chat-form .clc-mic.clc-wait{opacity:.6;cursor:progress}",
+    ".clc-rec{display:none;position:absolute;left:24px;top:50%;transform:translateY(-50%);font:700 13px/1 var(--sans,system-ui);color:var(--red,#c8102e);pointer-events:none}",
+    ".clc-chat-form{position:relative}",
     ".clc-chat-note{padding:0 14px 10px;font-size:11.5px;color:var(--muted,#5b6478);background:var(--ivory,#fbf8f1);text-align:center}",
     "@media (max-width:520px){.clc-chat.clc-started .clc-chips{display:none}.clc-chat{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}.clc-chat-btn{right:14px;bottom:14px;padding:4px}.clc-chat-btn img{width:60px;height:60px}.clc-chat-btn .clc-label{display:none}}",
     ".clc-bubble{position:fixed;right:20px;bottom:98px;z-index:250;max-width:260px;padding:13px 38px 13px 15px;background:#fff;color:var(--ink,#141a2a);border-radius:18px 18px 6px 18px;box-shadow:0 18px 40px -14px rgba(11,27,63,.5);font:500 15px/1.45 var(--sans,system-ui);cursor:pointer;animation:clcPop .35s var(--ease,ease) both}",
@@ -298,9 +349,9 @@
       '<div class="clc-chips"></div>' +
       '<form class="clc-chat-form"><label class="clc-sr" for="clc-input" style="position:absolute;left:-9999px">Your message</label>' +
       '<textarea id="clc-input" rows="1" placeholder="Type your question…" maxlength="1000"></textarea>' +
-      (Recognition ? '<button class="clc-mic" type="button" aria-label="Speak your question" aria-pressed="false">' + MIC_ICON + '</button>' : '') +
+      ((CAN_RECORD || Recognition) ? '<button class="clc-mic" type="button" aria-label="Speak your question" aria-pressed="false">' + MIC_ICON + '</button>' : '') +
       '<button class="clc-send" type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="clc-spin" aria-hidden="true"></span></button></form>' +
-      '<div class="clc-chat-note">An AI helper. For personal matters, talk to a pastor on WhatsApp.</div>';
+      '<div class="clc-chat-note">Answers and voice by Grandpa AI. For personal matters, talk to a pastor on WhatsApp.</div>';
 
     var bubble = document.createElement("div");
     bubble.className = "clc-bubble";
@@ -321,13 +372,13 @@
     var busy = false;
 
     function addListen(el, text) {
-      if (!synth) return;
+      if (!synth && !(CHAT_CONFIG.speakEndpoint && player)) return;
       var b = document.createElement("button");
       b.type = "button";
       b.className = "clc-listen";
       b.setAttribute("aria-pressed", "false");
       b.innerHTML = SPEAKER_ICON + "<span>Listen</span>";
-      b.addEventListener("click", function () { if (speakingBtn === b) stopSpeaking(); else speak(text, b); });
+      b.addEventListener("click", function () { unlockAudio(); if (speakingBtn === b) stopSpeaking(); else speak(text, b); });
       el.appendChild(b);
       return b;
     }
@@ -421,16 +472,103 @@
     function close() {
       stopSpeaking();
       if (rec) try { rec.abort(); } catch (e) {}
+      if (recorder) cancelRecording();
       panel.hidden = true;
       btn.setAttribute("aria-expanded", "false");
       btn.focus();
     }
 
-    var rec = null;
+    var rec = null, recorder = null, recCancel = false, recTimer = null, recTick = null;
     var mic = panel.querySelector(".clc-mic");
-    if (mic) {
+    var recLabel = document.createElement("span");
+    recLabel.className = "clc-rec";
+    recLabel.setAttribute("aria-live", "polite");
+    form.appendChild(recLabel);
+
+    function micState(on, label) {
+      mic.classList.toggle("clc-on", on);
+      mic.setAttribute("aria-pressed", on ? "true" : "false");
+      mic.setAttribute("aria-label", label);
+    }
+    function showRec(txt) {
+      recLabel.textContent = txt || "";
+      recLabel.style.display = txt ? "block" : "none";
+      input.style.color = txt ? "transparent" : "";
+      input.placeholder = txt ? "" : "Type your question…";
+    }
+    function cancelRecording() { recCancel = true; try { recorder.stop(); } catch (e) {} }
+    function pickType() {
+      var t = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
+      for (var i = 0; i < t.length; i++) if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t[i])) return t[i];
+      return "";
+    }
+    function sendRecording(blob) {
+      var type = (blob.type || "audio/webm").split(";")[0];
+      mic.classList.add("clc-wait");
+      mic.disabled = true;
+      input.placeholder = "Understanding your question…";
+      fetch(CHAT_CONFIG.listenEndpoint, { method: "POST", headers: { "Content-Type": type }, body: blob })
+        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || "HTTP " + r.status); return d.text || ""; }); })
+        .then(function (text) {
+          input.placeholder = "Type your question…";
+          if (text.trim()) ask(text, true);
+          else input.placeholder = "I didn't hear anything. Tap the mic and try again.";
+        })
+        .catch(function (e) {
+          console.warn("Grandpa listening unavailable:", e);
+          if (Recognition) {
+            grandpaListens = false;   // use the device's own recognition from now on
+            input.placeholder = "Sorry, I couldn't hear that. Tap the mic and try again.";
+          } else input.placeholder = "Sorry, I couldn't hear that. Please type your question.";
+        })
+        .then(function () { mic.classList.remove("clc-wait"); mic.disabled = false; });
+    }
+    function startRecording() {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        var type = pickType(), parts = [], started = Date.now();
+        recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+        recCancel = false;
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size) parts.push(e.data); };
+        recorder.onstop = function () {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          clearTimeout(recTimer); clearInterval(recTick);
+          var cancelled = recCancel, tooShort = Date.now() - started < 700;
+          recorder = null;
+          micState(false, "Speak your question");
+          showRec("");
+          if (cancelled) return;
+          if (tooShort) { input.placeholder = "Hold on, tap the mic, speak, then tap it again to send."; return; }
+          sendRecording(new Blob(parts, { type: parts[0] && parts[0].type || type || "audio/webm" }));
+        };
+        recorder.start();
+        micState(true, "Stop and send your question");
+        var secs = 0;
+        showRec("● Recording 0:00 · tap the mic to send");
+        recTick = setInterval(function () { secs++; showRec("● Recording 0:" + (secs < 10 ? "0" : "") + secs + " · tap the mic to send"); }, 1000);
+        recTimer = setTimeout(function () { if (recorder) recorder.stop(); }, 45000);   // keeps recordings small
+      }).catch(function () {
+        input.placeholder = "Microphone not allowed. Please type instead.";
+      });
+    }
+
+    // Grandpa listens when possible; the device's own recognition is the backup.
+    var grandpaListens = CAN_RECORD;
+    if (mic && CAN_RECORD) {
+      mic.addEventListener("click", function () {
+        if (!grandpaListens) return;
+        unlockAudio();
+        if (recorder) { recorder.stop(); return; }
+        if (busy) return;
+        stopSpeaking();
+        input.value = "";
+        startRecording();
+      });
+    }
+    if (mic && Recognition) {
       var heard = "";
       mic.addEventListener("click", function () {
+        if (grandpaListens) return;
+        unlockAudio();
         if (rec) { rec.stop(); return; }
         if (busy) return;
         stopSpeaking();

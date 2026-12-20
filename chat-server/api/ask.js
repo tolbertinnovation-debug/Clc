@@ -3,9 +3,7 @@
 // the church instructions and the key, then asks Grandpa AI.
 // Set GRANDPA_API_KEY in Vercel → Settings → Environment Variables.
 
-const ALLOWED = (process.env.ALLOWED_ORIGINS ||
-  'https://clwac-church.org,https://www.clwac-church.org')
-  .split(',').map((s) => s.trim()).filter(Boolean);
+import { guard, auth, GRANDPA } from '../lib/common.js';
 
 const SYSTEM_PROMPT = `You are "Ask Christ Laborers", the friendly website assistant of Christ Laborers Worldwide Anglican Church (WAC) of Liberia, in Paynesville.
 Your two jobs: (1) help visitors with church information, and (2) gently and faithfully share and teach the Gospel of Jesus Christ from the Bible.
@@ -42,17 +40,7 @@ function cleanMessages(body) {
 }
 
 export default async function handler(req, res) {
-  const origin = req.headers.origin || '';
-  if (ALLOWED.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
-  }
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  if (req.method === 'OPTIONS') return res.status(204).end();
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
-  if (origin && !ALLOWED.includes(origin)) return res.status(403).json({ error: 'Not allowed' });
-  if (!process.env.GRANDPA_API_KEY) return res.status(500).json({ error: 'Server key is not set' });
+  if (guard(req, res)) return;
 
   const messages = cleanMessages(req.body);
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
@@ -60,9 +48,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const r = await fetch('https://libgrandpaai.com/v1/chat/completions', {
+    const r = await fetch(`${GRANDPA}/chat/completions`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.GRANDPA_API_KEY}`, 'Content-Type': 'application/json' },
+      headers: auth({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         model: 'grandpa-ai',
         messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
