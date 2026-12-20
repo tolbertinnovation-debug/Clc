@@ -122,6 +122,74 @@
     return out.join("");
   }
 
+  /* ---------------- Audio: read answers aloud, speak questions ---------------- */
+  var synth = window.speechSynthesis;
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var speakingBtn = null;
+
+  function plainText(markdown) {
+    return markdown
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/[*_`#>]/g, "")
+      .replace(/\s*\n+\s*/g, ". ")
+      .replace(/\.\s*\./g, ".")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+      .replace(/\+231 ?(\d{3}) ?(\d{3}) ?(\d{3})/g, "plus 2 3 1, $1, $2, $3")
+      .trim();
+  }
+  function pickVoice() {
+    var voices = synth.getVoices();
+    var prefs = ["en-NG", "en-GB", "en-US", "en"];
+    for (var i = 0; i < prefs.length; i++) {
+      var list = voices.filter(function (v) { return v.lang && v.lang.replace("_", "-").indexOf(prefs[i]) === 0; });
+      var good = list.filter(function (v) { return /google|natural|premium|enhanced/i.test(v.name); });
+      if (good.length) return good[0];
+      if (list.length) return list[0];
+    }
+    return null;
+  }
+  // Long text is spoken in short pieces: some phones stop reading after ~15 seconds otherwise.
+  function chunks(text) {
+    var parts = text.match(/[^.!?;:]+[.!?;:]*/g) || [text], out = [], cur = "";
+    parts.forEach(function (p) {
+      if ((cur + p).length > 180 && cur) { out.push(cur); cur = ""; }
+      cur += p;
+    });
+    if (cur.trim()) out.push(cur);
+    return out;
+  }
+  function setListenState(btn, on) {
+    if (!btn) return;
+    btn.classList.toggle("clc-on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.querySelector("span").textContent = on ? "Stop" : "Listen";
+  }
+  function stopSpeaking() {
+    if (synth) synth.cancel();
+    setListenState(speakingBtn, false);
+    speakingBtn = null;
+  }
+  function speak(markdown, btn) {
+    if (!synth) return;
+    stopSpeaking();
+    var pieces = chunks(plainText(markdown));
+    if (!pieces.length) return;
+    var voice = pickVoice();
+    speakingBtn = btn || null;
+    setListenState(speakingBtn, true);
+    pieces.forEach(function (piece, i) {
+      var u = new SpeechSynthesisUtterance(piece);
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "en-US";
+      u.rate = 0.95;
+      if (i === pieces.length - 1) u.onend = u.onerror = function () { if (speakingBtn === btn) { setListenState(btn, false); speakingBtn = null; } };
+      synth.speak(u);
+    });
+  }
+  if (synth && synth.getVoices && !synth.getVoices().length && "onvoiceschanged" in synth) synth.onvoiceschanged = function () {};
+
+  var SPEAKER_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+  var MIC_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>';
+
   /* ---------------- Styles ---------------- */
   var css = [
     ".clc-chat-btn{position:fixed;right:20px;bottom:20px;z-index:250;display:flex;align-items:center;gap:10px;padding:6px 20px 6px 6px;border:0;border-radius:999px;background:var(--gold,#f4b400);color:var(--navy,#0b1b3f);font:700 16px/1 var(--sans,system-ui);box-shadow:0 14px 34px -10px rgba(11,27,63,.55);cursor:pointer;transition:transform .2s}",
@@ -162,7 +230,7 @@
     ".clc-chat.clc-busy .clc-chat-head .clc-status::before{background:var(--gold,#f4b400);box-shadow:0 0 0 3px rgba(244,180,0,.3);animation:clcPulse 1s infinite}",
     "@keyframes clcPulse{50%{opacity:.4}}",
     ".clc-chat-form button .clc-spin{display:none;width:20px;height:20px;border:2.5px solid rgba(11,27,63,.25);border-top-color:var(--navy,#0b1b3f);border-radius:50%;animation:clcSpin .8s linear infinite}",
-    ".clc-chat.clc-busy .clc-chat-form button svg{display:none}.clc-chat.clc-busy .clc-chat-form button .clc-spin{display:block}",
+    ".clc-chat.clc-busy .clc-chat-form .clc-send svg{display:none}.clc-chat.clc-busy .clc-chat-form .clc-send .clc-spin{display:block}",
     "@keyframes clcSpin{to{transform:rotate(360deg)}}",
     ".clc-chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 0;background:var(--ivory,#fbf8f1)}",
     ".clc-chips button{border:1px solid var(--line,#e4e1d8);background:#fff;color:var(--navy,#0b1b3f);border-radius:999px;padding:7px 12px;font:600 13px/1.2 var(--sans,system-ui);cursor:pointer}",
@@ -171,6 +239,13 @@
     ".clc-chat-form textarea{flex:1;resize:none;border:1px solid var(--line,#e4e1d8);border-radius:14px;padding:11px 13px;font:15px/1.4 var(--sans,system-ui);max-height:110px;background:#fff;color:inherit}",
     ".clc-chat-form button{border:0;border-radius:14px;background:var(--gold,#f4b400);color:var(--navy,#0b1b3f);width:48px;cursor:pointer;display:grid;place-items:center}",
     ".clc-chat-form button:disabled{opacity:.5;cursor:default}",
+    ".clc-chat-form .clc-mic{background:#fff;border:1px solid var(--line,#e4e1d8);color:var(--navy,#0b1b3f)}",
+    ".clc-chat-form .clc-mic.clc-on{background:var(--red,#c8102e);border-color:var(--red,#c8102e);color:#fff;animation:clcMic 1.2s infinite}",
+    "@keyframes clcMic{0%{box-shadow:0 0 0 0 rgba(200,16,46,.45)}100%{box-shadow:0 0 0 12px rgba(200,16,46,0)}}",
+    ".clc-listen{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 11px;border:1px solid var(--line,#e4e1d8);border-radius:999px;background:var(--ivory,#fbf8f1);color:var(--navy,#0b1b3f);font:700 12.5px/1 var(--sans,system-ui);cursor:pointer}",
+    ".clc-listen:hover{border-color:var(--gold,#f4b400)}",
+    ".clc-listen.clc-on{background:var(--navy,#0b1b3f);border-color:var(--navy,#0b1b3f);color:#fff}",
+    ".clc-listen.clc-on svg{animation:clcPulse 1s infinite}",
     ".clc-chat-note{padding:0 14px 10px;font-size:11.5px;color:var(--muted,#5b6478);background:var(--ivory,#fbf8f1);text-align:center}",
     "@media (max-width:520px){.clc-chat.clc-started .clc-chips{display:none}.clc-chat{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}.clc-chat-btn{right:14px;bottom:14px;padding:4px}.clc-chat-btn img{width:60px;height:60px}.clc-chat-btn .clc-label{display:none}}",
     ".clc-bubble{position:fixed;right:20px;bottom:98px;z-index:250;max-width:260px;padding:13px 38px 13px 15px;background:#fff;color:var(--ink,#141a2a);border-radius:18px 18px 6px 18px;box-shadow:0 18px 40px -14px rgba(11,27,63,.5);font:500 15px/1.45 var(--sans,system-ui);cursor:pointer;animation:clcPop .35s var(--ease,ease) both}",
@@ -180,7 +255,7 @@
     ".clc-bubble-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:50%;background:var(--ivory,#fbf8f1);color:var(--muted,#5b6478);font-size:18px;line-height:1;cursor:pointer}",
     "@keyframes clcPop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}",
     "@media (max-width:520px){.clc-bubble{right:14px;bottom:96px;max-width:min(260px,calc(100vw - 28px))}}",
-    "@media (prefers-reduced-motion:reduce){.clc-typing i,.clc-lines span,.clc-msg.clc-in,.clc-chat-head .clc-status::before,.clc-chat-form button .clc-spin{animation:none}.clc-chat-btn{transition:none}.clc-bubble{animation:none}}"
+    "@media (prefers-reduced-motion:reduce){.clc-typing i,.clc-lines span,.clc-msg.clc-in,.clc-chat-head .clc-status::before,.clc-chat-form button .clc-spin,.clc-chat-form .clc-mic.clc-on,.clc-listen.clc-on svg{animation:none}.clc-chat-btn{transition:none}.clc-bubble{animation:none}}"
   ].join("");
 
   /* ---------------- Build the widget ---------------- */
@@ -210,7 +285,8 @@
       '<div class="clc-chips"></div>' +
       '<form class="clc-chat-form"><label class="clc-sr" for="clc-input" style="position:absolute;left:-9999px">Your message</label>' +
       '<textarea id="clc-input" rows="1" placeholder="Type your question…" maxlength="1000"></textarea>' +
-      '<button type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="clc-spin" aria-hidden="true"></span></button></form>' +
+      (Recognition ? '<button class="clc-mic" type="button" aria-label="Speak your question" aria-pressed="false">' + MIC_ICON + '</button>' : '') +
+      '<button class="clc-send" type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="clc-spin" aria-hidden="true"></span></button></form>' +
       '<div class="clc-chat-note">An AI helper. For personal matters, talk to a pastor on WhatsApp.</div>';
 
     var bubble = document.createElement("div");
@@ -227,14 +303,26 @@
     var chips = panel.querySelector(".clc-chips");
     var form = panel.querySelector("form");
     var input = panel.querySelector("textarea");
-    var send = form.querySelector("button");
+    var send = form.querySelector(".clc-send");
     var history = [];
     var busy = false;
+
+    function addListen(el, text) {
+      if (!synth) return;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "clc-listen";
+      b.setAttribute("aria-pressed", "false");
+      b.innerHTML = SPEAKER_ICON + "<span>Listen</span>";
+      b.addEventListener("click", function () { if (speakingBtn === b) stopSpeaking(); else speak(text, b); });
+      el.appendChild(b);
+      return b;
+    }
 
     function add(role, text) {
       var el = document.createElement("div");
       el.className = "clc-msg " + (role === "user" ? "clc-user" : "clc-bot");
-      if (role === "user") el.textContent = text; else el.innerHTML = md(text);
+      if (role === "user") el.textContent = text; else { el.innerHTML = md(text); if (text) addListen(el, text); }
       log.appendChild(el);
       log.scrollTop = log.scrollHeight;
       return el;
@@ -249,10 +337,11 @@
       chips.appendChild(b);
     });
 
-    function ask(text) {
+    function ask(text, byVoice) {
       text = text.trim();
       if (!text || busy) return;
       busy = true;
+      stopSpeaking();
       send.disabled = true;
       panel.classList.add("clc-started");
       add("user", text);
@@ -284,6 +373,8 @@
         log.removeAttribute("aria-busy");
         status.textContent = "Online · Church help & the Good News";
         wait.innerHTML = md(answer);
+        var listenBtn = addListen(wait, answer);
+        if (byVoice && !panel.hidden) speak(answer, listenBtn);
         wait.classList.add("clc-in");
         history.push({ role: "assistant", content: answer });
         log.scrollTop = wait.offsetTop - log.offsetTop - 12;
@@ -315,9 +406,53 @@
       input.focus();
     }
     function close() {
+      stopSpeaking();
+      if (rec) try { rec.abort(); } catch (e) {}
       panel.hidden = true;
       btn.setAttribute("aria-expanded", "false");
       btn.focus();
+    }
+
+    var rec = null;
+    var mic = panel.querySelector(".clc-mic");
+    if (mic) {
+      var heard = "";
+      mic.addEventListener("click", function () {
+        if (rec) { rec.stop(); return; }
+        if (busy) return;
+        stopSpeaking();
+        rec = new Recognition();
+        rec.lang = /^en/i.test(navigator.language || "") ? navigator.language : "en-US";
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        heard = "";
+        rec.onresult = function (e) {
+          var txt = "";
+          for (var i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript;
+          heard = txt;
+          input.value = txt;
+        };
+        rec.onerror = function (e) {
+          if (e.error === "not-allowed" || e.error === "service-not-allowed") input.placeholder = "Microphone not allowed. Please type instead.";
+          else if (e.error === "no-speech") input.placeholder = "I didn't hear anything. Tap the mic and try again.";
+        };
+        rec.onend = function () {
+          rec = null;
+          mic.classList.remove("clc-on");
+          mic.setAttribute("aria-pressed", "false");
+          mic.setAttribute("aria-label", "Speak your question");
+          if (input.placeholder === "Listening… speak now") input.placeholder = "Type your question…";
+          if (heard.trim()) { input.value = ""; ask(heard, true); }
+        };
+        try {
+          rec.start();
+          mic.classList.add("clc-on");
+          mic.setAttribute("aria-pressed", "true");
+          mic.setAttribute("aria-label", "Stop listening");
+          input.value = "";
+          input.placeholder = "Listening… speak now";
+        } catch (err) { rec = null; }
+      });
     }
 
     btn.addEventListener("click", open);
