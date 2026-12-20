@@ -1,0 +1,6 @@
+{
+  "name": "clc-chat-server",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" }
+}

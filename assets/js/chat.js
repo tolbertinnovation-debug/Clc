@@ -3,48 +3,23 @@
    Helps visitors (service times, location, joining, giving) and shares the
    Gospel. Self-contained: adds its own button, panel and styles to the page.
 
-   AI answers come from the Grandpa AI API (see CHAT_CONFIG below). When the
-   API is not set up or cannot be reached, the assistant still answers from
-   the built-in church facts and Gospel guide.
+   AI answers come from Grandpa AI through the small server in chat-server/
+   (see CHAT_CONFIG below). When it is not set up or cannot be reached, the
+   assistant still answers from the built-in church facts and Gospel guide.
    ========================================================================== */
 (function () {
   "use strict";
 
   /* ---------------- Settings ---------------- */
   var CHAT_CONFIG = {
-    // Grandpa AI chat endpoint. Leave empty to use only the built-in answers.
+    // Address of the chat server in chat-server/ (deployed on Vercel), e.g.
+    // "https://clc-chat.vercel.app/api/ask". It holds the Grandpa AI key, so
+    // no key is ever in this file. Leave empty to use only the built-in answers.
     endpoint: "",
-    // NOTE: anything here is visible to every visitor. Prefer a key restricted
-    // to this website's domain, or a small proxy that adds the key server-side.
-    apiKey: "",
-    model: "",
     maxHistory: 12
   };
 
   var WHATSAPP = "231779230549";
-
-  var SYSTEM_PROMPT = [
-    "You are \"Ask Christ Laborers\", the friendly website assistant of Christ Laborers Worldwide Anglican Church (WAC) of Liberia, in Paynesville.",
-    "Your two jobs: (1) help visitors with church information, and (2) gently and faithfully share and teach the Gospel of Jesus Christ from the Bible.",
-    "",
-    "CHURCH FACTS (only state facts listed here; if unsure, suggest calling or WhatsApp):",
-    "- Full name: Christ Laborers Church (WAC) of Liberia, a member of the Worldwide Anglican Church, National Diocese of Liberia. Founded March 10, 2020 by Bishop Ishmael L. Togbah and his wife, Reverend Mrs. Francess D. Togbah.",
-    "- Motto: Laborers in His harvest, fishers of men (Matthew 4:19). Christ-centered, Spirit-filled, mission-minded and service-oriented.",
-    "- Location: Woodcamp/Pipeline Area, Paynesville, Liberia.",
-    "- Sunday Divine Worship Service 10:00 AM. Wednesday Midweek Prayer & Word 5:00 PM.",
-    "- Equipping The Saints (School of Discipleship, Leadership and Ministry): every Monday 4:00 PM at the Great Commission Christian University Campus, Pipeline Supermarket, Paynesville. Led by Ishmael L. Togbah, Lead Disciple-Maker. Register on WhatsApp.",
-    "- Phone/WhatsApp: +231 779 230 549 or +231 886 712 712. Email: christlaborers@gmail.com.",
-    "- Website pages: About (about.html), Leadership (leadership.html), Ministries (ministries.html), Institutions (institutions.html), Global & Honors (global.html), Join (join.html), Discipleship (discipleship.html), Events (events.html), Gallery (gallery.html), Give & Partner (give.html), Contact (contact.html).",
-    "",
-    "TEACHING THE GOSPEL:",
-    "- Be warm, humble, clear and Bible-based. Quote short Scripture with references (e.g. John 3:16, Romans 3:23, Romans 6:23, Romans 5:8, Romans 10:9-10, Ephesians 2:8-9, 1 Corinthians 15:3-4, Acts 2:38).",
-    "- Explain: God's love, our sin, Jesus' death and resurrection for us, salvation by grace through faith, repentance, baptism, and new life in the Holy Spirit within the church.",
-    "- If someone wants to receive Christ, lead them in a simple prayer of faith and invite them to Sunday worship and to message the church on WhatsApp so a pastor can follow up.",
-    "- Respect people of every background. Never pressure, argue harshly or mock other faiths.",
-    "- For crisis, abuse, medical or legal matters, show care and point them to a pastor by phone and to local emergency help.",
-    "",
-    "STYLE: Short answers (under 150 words unless teaching is asked for), plain language, English as spoken in Liberia is welcome. Use simple paragraphs or short lists. Do not invent events, dates, names or prices."
-  ].join("\n");
 
   /* ---------------- Built-in answers (work with no API) ---------------- */
   var GOSPEL =
@@ -100,22 +75,14 @@
     return "Thank you for your message! I can help with **service times**, **location**, **discipleship class**, **joining**, **giving** and **prayer**, and I would love to share **the Good News of Jesus**. For anything else, a pastor is happy to help [on WhatsApp](https://wa.me/" + WHATSAPP + ") or at +231 779 230 549.";
   }
 
-  /* ---------------- Grandpa AI call ---------------- */
-  // Adapter: builds the request and reads the reply. Adjust to the Grandpa AI
-  // request/response format if it differs from the common chat format below.
+  /* ---------------- AI answers (through the chat server) ---------------- */
   function askAI(history) {
-    var headers = { "Content-Type": "application/json" };
-    if (CHAT_CONFIG.apiKey) headers.Authorization = "Bearer " + CHAT_CONFIG.apiKey;
-    var body = { messages: [{ role: "system", content: SYSTEM_PROMPT }].concat(history.slice(-CHAT_CONFIG.maxHistory)) };
-    if (CHAT_CONFIG.model) body.model = CHAT_CONFIG.model;
-    return fetch(CHAT_CONFIG.endpoint, { method: "POST", headers: headers, body: JSON.stringify(body) })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (d) {
-        var txt = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) ||
-          d.reply || d.response || d.answer || d.message || d.text || d.output;
-        if (!txt || typeof txt !== "string") throw new Error("Empty reply");
-        return txt;
-      });
+    return fetch(CHAT_CONFIG.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history.slice(-CHAT_CONFIG.maxHistory) })
+    })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.answer) throw new Error(d.error || "HTTP " + r.status); return d.answer; }); });
   }
 
   /* ---------------- Rendering helpers ---------------- */
