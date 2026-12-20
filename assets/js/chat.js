@@ -149,7 +149,14 @@
     ".clc-chat-form button:disabled{opacity:.5;cursor:default}",
     ".clc-chat-note{padding:0 14px 10px;font-size:11.5px;color:var(--muted,#5b6478);background:var(--ivory,#fbf8f1);text-align:center}",
     "@media (max-width:520px){.clc-chat.clc-started .clc-chips{display:none}.clc-chat{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}.clc-chat-btn{right:14px;bottom:14px;padding:4px}.clc-chat-btn img{width:60px;height:60px}.clc-chat-btn .clc-label{display:none}}",
-    "@media (prefers-reduced-motion:reduce){.clc-typing i{animation:none}.clc-chat-btn{transition:none}}"
+    ".clc-bubble{position:fixed;right:20px;bottom:98px;z-index:250;max-width:260px;padding:13px 38px 13px 15px;background:#fff;color:var(--ink,#141a2a);border-radius:18px 18px 6px 18px;box-shadow:0 18px 40px -14px rgba(11,27,63,.5);font:500 15px/1.45 var(--sans,system-ui);cursor:pointer;animation:clcPop .35s var(--ease,ease) both}",
+    ".clc-bubble[hidden]{display:none}",
+    ".clc-bubble strong{display:block;color:var(--navy,#0b1b3f);font-weight:800;margin-bottom:2px}",
+    ".clc-bubble::after{content:\"\";position:absolute;right:26px;bottom:-7px;width:14px;height:14px;background:#fff;transform:rotate(45deg);border-radius:0 0 4px 0}",
+    ".clc-bubble-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:50%;background:var(--ivory,#fbf8f1);color:var(--muted,#5b6478);font-size:18px;line-height:1;cursor:pointer}",
+    "@keyframes clcPop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}",
+    "@media (max-width:520px){.clc-bubble{right:14px;bottom:96px;max-width:min(260px,calc(100vw - 28px))}}",
+    "@media (prefers-reduced-motion:reduce){.clc-typing i{animation:none}.clc-chat-btn{transition:none}.clc-bubble{animation:none}}"
   ].join("");
 
   /* ---------------- Build the widget ---------------- */
@@ -182,7 +189,14 @@
       '<button type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>' +
       '<div class="clc-chat-note">An AI helper. For personal matters, talk to a pastor on WhatsApp.</div>';
 
+    var bubble = document.createElement("div");
+    bubble.className = "clc-bubble";
+    bubble.hidden = true;
+    bubble.innerHTML = '<strong>God bless you! 👋</strong>Have a question about Jesus or our church? Tap here and ask me.' +
+      '<button class="clc-bubble-x" type="button" aria-label="Hide message">×</button>';
+
     document.body.appendChild(btn);
+    document.body.appendChild(bubble);
     document.body.appendChild(panel);
 
     var log = panel.querySelector(".clc-chat-log");
@@ -236,7 +250,20 @@
       });
     }
 
+    var BUBBLE_KEY = "clcChatBubbleSeen";
+    function seen() { try { return sessionStorage.getItem(BUBBLE_KEY); } catch (e) { return false; } }
+    function hideBubble() {
+      bubble.hidden = true;
+      try { sessionStorage.setItem(BUBBLE_KEY, "1"); } catch (e) {}
+    }
+    if (!seen()) setTimeout(function () { if (panel.hidden) bubble.hidden = false; }, 2500);
+    bubble.addEventListener("click", function (e) {
+      if (e.target.closest(".clc-bubble-x")) { hideBubble(); return; }
+      open();
+    });
+
     function open() {
+      hideBubble();
       panel.hidden = false;
       btn.setAttribute("aria-expanded", "true");
       if (!log.children.length) {
