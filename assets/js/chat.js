@@ -15,7 +15,7 @@
     // Address of the chat server in chat-server/ (deployed on Vercel), e.g.
     // "https://clc-chat.vercel.app/api/ask". It holds the Grandpa AI key, so
     // no key is ever in this file. Leave empty to use only the built-in answers.
-    endpoint: "",
+    endpoint: "https://clc-chat-server.vercel.app/api/ask",
     maxHistory: 12
   };
 
@@ -93,6 +93,7 @@
         var ext = /^https?:/.test(url);
         return '<a href="' + url + '"' + (ext ? ' target="_blank" rel="noopener"' : "") + ">" + label + "</a>";
       })
+      .replace(/`([^`\n]+)`/g, "<strong>$1</strong>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
     var out = [], list = null;
@@ -105,7 +106,9 @@
         out.push("<li>" + m[1] + "</li>");
       } else {
         if (list) { out.push("</" + list.tag + ">"); list = null; }
-        if (line.trim()) out.push("<p>" + line + "</p>");
+        var h = line.match(/^\s*#{1,6}\s+(.*)$/);
+        if (h) out.push('<p class="clc-h"><strong>' + h[1] + "</strong></p>");
+        else if (line.trim()) out.push("<p>" + line + "</p>");
       }
     });
     if (list) out.push("</" + list.tag + ">");
@@ -129,6 +132,7 @@
     ".clc-msg{max-width:88%;padding:11px 14px;border-radius:16px;font-size:15px;line-height:1.55;word-wrap:break-word}",
     ".clc-msg p{margin:0 0 .6em}.clc-msg p:last-child{margin:0}",
     ".clc-msg ul,.clc-msg ol{margin:.3em 0 .6em;padding-left:1.25em}.clc-msg li{margin:.25em 0}",
+    ".clc-msg .clc-h{margin-top:.9em;font-family:var(--serif,Georgia);font-size:16.5px;color:var(--navy,#0b1b3f)}",
     ".clc-msg a{color:var(--blue,#1a3fb0);font-weight:600}",
     ".clc-bot{align-self:flex-start;background:#fff;border:1px solid var(--line,#e4e1d8);border-bottom-left-radius:6px}",
     ".clc-user{align-self:flex-end;background:var(--navy,#0b1b3f);color:#fff;border-bottom-right-radius:6px}",
@@ -143,7 +147,7 @@
     ".clc-chat-form button{border:0;border-radius:14px;background:var(--gold,#f4b400);color:var(--navy,#0b1b3f);width:48px;cursor:pointer;display:grid;place-items:center}",
     ".clc-chat-form button:disabled{opacity:.5;cursor:default}",
     ".clc-chat-note{padding:0 14px 10px;font-size:11.5px;color:var(--muted,#5b6478);background:var(--ivory,#fbf8f1);text-align:center}",
-    "@media (max-width:520px){.clc-chat{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}.clc-chat-btn{right:14px;bottom:14px;padding:13px}.clc-chat-btn .clc-label{display:none}}",
+    "@media (max-width:520px){.clc-chat.clc-started .clc-chips{display:none}.clc-chat{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}.clc-chat-btn{right:14px;bottom:14px;padding:13px}.clc-chat-btn .clc-label{display:none}}",
     "@media (prefers-reduced-motion:reduce){.clc-typing i{animation:none}.clc-chat-btn{transition:none}}"
   ].join("");
 
@@ -210,6 +214,7 @@
       if (!text || busy) return;
       busy = true;
       send.disabled = true;
+      panel.classList.add("clc-started");
       add("user", text);
       history.push({ role: "user", content: text });
       var wait = add("bot", "");
