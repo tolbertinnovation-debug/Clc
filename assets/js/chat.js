@@ -16,7 +16,9 @@
     // "https://clc-chat.vercel.app/api/ask". It holds the Grandpa AI key, so
     // no key is ever in this file. Leave empty to use only the built-in answers.
     endpoint: "https://clc-chat-server.vercel.app/api/ask",
-    maxHistory: 12
+    maxHistory: 12,
+    // Give up on the AI after this long and use the built-in answer instead.
+    timeoutMs: 40000
   };
 
   var WHATSAPP = "231779230549";
@@ -78,11 +80,15 @@
 
   /* ---------------- AI answers (through the chat server) ---------------- */
   function askAI(history) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl && setTimeout(function () { ctrl.abort(); }, CHAT_CONFIG.timeoutMs);
     return fetch(CHAT_CONFIG.endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: history.slice(-CHAT_CONFIG.maxHistory) })
+      body: JSON.stringify({ messages: history.slice(-CHAT_CONFIG.maxHistory) }),
+      signal: ctrl ? ctrl.signal : undefined
     })
+      .finally(function () { clearTimeout(timer); })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.answer) throw new Error(d.error || "HTTP " + r.status); return d.answer; }); });
   }
 
@@ -137,9 +143,27 @@
     ".clc-msg a{color:var(--blue,#1a3fb0);font-weight:600}",
     ".clc-bot{align-self:flex-start;background:#fff;border:1px solid var(--line,#e4e1d8);border-bottom-left-radius:6px}",
     ".clc-user{align-self:flex-end;background:var(--navy,#0b1b3f);color:#fff;border-bottom-right-radius:6px}",
-    ".clc-typing{display:inline-flex;gap:4px}.clc-typing i{width:7px;height:7px;border-radius:50%;background:var(--muted,#5b6478);animation:clcDot 1s infinite}",
-    ".clc-typing i:nth-child(2){animation-delay:.15s}.clc-typing i:nth-child(3){animation-delay:.3s}",
-    "@keyframes clcDot{0%,60%,100%{opacity:.25;transform:none}30%{opacity:1;transform:translateY(-3px)}}",
+    ".clc-wait{display:flex;flex-direction:column;gap:9px;min-width:210px}",
+    ".clc-wait-top{display:flex;align-items:center;gap:10px}",
+    ".clc-typing{display:inline-flex;gap:5px;padding:7px 10px;border-radius:999px;background:var(--blue-soft,#e8eefc)}",
+    ".clc-typing i{width:8px;height:8px;border-radius:50%;background:var(--blue,#1a3fb0);animation:clcDot 1.2s infinite ease-in-out}",
+    ".clc-typing i:nth-child(2){animation-delay:.15s;background:var(--gold,#f4b400)}.clc-typing i:nth-child(3){animation-delay:.3s;background:var(--red,#c8102e)}",
+    "@keyframes clcDot{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-4px)}}",
+    ".clc-wait-text{font-size:14px;color:var(--muted,#5b6478);font-weight:600;transition:opacity .25s}",
+    ".clc-wait-text.clc-fade{opacity:0}",
+    ".clc-lines{display:flex;flex-direction:column;gap:7px}",
+    ".clc-lines span{height:9px;border-radius:6px;background:linear-gradient(90deg,#eef0f5 0%,#f8f9fc 40%,#eef0f5 80%);background-size:300% 100%;animation:clcShimmer 1.4s infinite linear}",
+    ".clc-lines span:nth-child(1){width:92%}.clc-lines span:nth-child(2){width:78%}.clc-lines span:nth-child(3){width:56%}",
+    "@keyframes clcShimmer{from{background-position:100% 0}to{background-position:-50% 0}}",
+    ".clc-msg.clc-in{animation:clcIn .35s ease both}",
+    "@keyframes clcIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}",
+    ".clc-chat-head .clc-status{display:inline-flex;align-items:center;gap:6px}",
+    ".clc-chat-head .clc-status::before{content:\"\";width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}",
+    ".clc-chat.clc-busy .clc-chat-head .clc-status::before{background:var(--gold,#f4b400);box-shadow:0 0 0 3px rgba(244,180,0,.3);animation:clcPulse 1s infinite}",
+    "@keyframes clcPulse{50%{opacity:.4}}",
+    ".clc-chat-form button .clc-spin{display:none;width:20px;height:20px;border:2.5px solid rgba(11,27,63,.25);border-top-color:var(--navy,#0b1b3f);border-radius:50%;animation:clcSpin .8s linear infinite}",
+    ".clc-chat.clc-busy .clc-chat-form button svg{display:none}.clc-chat.clc-busy .clc-chat-form button .clc-spin{display:block}",
+    "@keyframes clcSpin{to{transform:rotate(360deg)}}",
     ".clc-chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 0;background:var(--ivory,#fbf8f1)}",
     ".clc-chips button{border:1px solid var(--line,#e4e1d8);background:#fff;color:var(--navy,#0b1b3f);border-radius:999px;padding:7px 12px;font:600 13px/1.2 var(--sans,system-ui);cursor:pointer}",
     ".clc-chips button:hover{border-color:var(--gold,#f4b400);background:var(--gold-soft,#ffe08a)}",
@@ -156,7 +180,7 @@
     ".clc-bubble-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:50%;background:var(--ivory,#fbf8f1);color:var(--muted,#5b6478);font-size:18px;line-height:1;cursor:pointer}",
     "@keyframes clcPop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}",
     "@media (max-width:520px){.clc-bubble{right:14px;bottom:96px;max-width:min(260px,calc(100vw - 28px))}}",
-    "@media (prefers-reduced-motion:reduce){.clc-typing i{animation:none}.clc-chat-btn{transition:none}.clc-bubble{animation:none}}"
+    "@media (prefers-reduced-motion:reduce){.clc-typing i,.clc-lines span,.clc-msg.clc-in,.clc-chat-head .clc-status::before,.clc-chat-form button .clc-spin{animation:none}.clc-chat-btn{transition:none}.clc-bubble{animation:none}}"
   ].join("");
 
   /* ---------------- Build the widget ---------------- */
@@ -180,13 +204,13 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "Chat with Christ Laborers Church");
     panel.innerHTML =
-      '<div class="clc-chat-head"><img src="' + ICON + '" srcset="' + ICON + ' 1x, ' + ICON_2X + ' 2x" width="46" height="46" alt=""><div><strong>Ask Christ Laborers</strong><span>Church help &amp; the Good News</span></div>' +
+      '<div class="clc-chat-head"><img src="' + ICON + '" srcset="' + ICON + ' 1x, ' + ICON_2X + ' 2x" width="46" height="46" alt=""><div><strong>Ask Christ Laborers</strong><span class="clc-status">Online · Church help &amp; the Good News</span></div>' +
       '<button class="clc-chat-close" type="button" aria-label="Close chat">×</button></div>' +
       '<div class="clc-chat-log" aria-live="polite"></div>' +
       '<div class="clc-chips"></div>' +
       '<form class="clc-chat-form"><label class="clc-sr" for="clc-input" style="position:absolute;left:-9999px">Your message</label>' +
       '<textarea id="clc-input" rows="1" placeholder="Type your question…" maxlength="1000"></textarea>' +
-      '<button type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>' +
+      '<button type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="clc-spin" aria-hidden="true"></span></button></form>' +
       '<div class="clc-chat-note">An AI helper. For personal matters, talk to a pastor on WhatsApp.</div>';
 
     var bubble = document.createElement("div");
@@ -233,15 +257,34 @@
       panel.classList.add("clc-started");
       add("user", text);
       history.push({ role: "user", content: text });
+      var status = panel.querySelector(".clc-status");
+      panel.classList.add("clc-busy");
+      log.setAttribute("aria-busy", "true");
+      status.textContent = "Typing…";
       var wait = add("bot", "");
-      wait.innerHTML = '<span class="clc-typing" aria-label="Typing"><i></i><i></i><i></i></span>';
+      wait.innerHTML = '<div class="clc-wait" role="status"><div class="clc-wait-top"><span class="clc-typing" aria-hidden="true"><i></i><i></i><i></i></span>' +
+        '<span class="clc-wait-text">Thinking about your question…</span></div>' +
+        '<div class="clc-lines" aria-hidden="true"><span></span><span></span><span></span></div></div>';
+      var waitText = wait.querySelector(".clc-wait-text");
+      var steps = [[3500, "Preparing your answer…"], [10000, "Still working on it, thank you for waiting…"], [22000, "Almost there…"]];
+      var stepTimers = steps.map(function (st) {
+        return setTimeout(function () {
+          waitText.classList.add("clc-fade");
+          setTimeout(function () { waitText.textContent = st[1]; waitText.classList.remove("clc-fade"); }, 250);
+        }, st[0]);
+      });
 
       var reply = CHAT_CONFIG.endpoint
         ? askAI(history).catch(function (e) { console.warn("Chat AI unavailable, using built-in answer:", e); return localAnswer(text); })
         : new Promise(function (res) { setTimeout(function () { res(localAnswer(text)); }, 450); });
 
       reply.then(function (answer) {
+        stepTimers.forEach(clearTimeout);
+        panel.classList.remove("clc-busy");
+        log.removeAttribute("aria-busy");
+        status.textContent = "Online · Church help & the Good News";
         wait.innerHTML = md(answer);
+        wait.classList.add("clc-in");
         history.push({ role: "assistant", content: answer });
         log.scrollTop = wait.offsetTop - log.offsetTop - 12;
         busy = false;
