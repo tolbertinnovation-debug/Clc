@@ -516,7 +516,10 @@
         })
         .catch(function (e) {
           console.warn("Grandpa listening unavailable:", e);
-          input.placeholder = "Sorry, I couldn't hear that. Please type your question.";
+          if (Recognition) {
+            grandpaListens = false;   // use the device's own recognition from now on
+            input.placeholder = "Sorry, I couldn't hear that. Tap the mic and try again.";
+          } else input.placeholder = "Sorry, I couldn't hear that. Please type your question.";
         })
         .then(function () { mic.classList.remove("clc-wait"); mic.disabled = false; });
     }
@@ -548,8 +551,11 @@
       });
     }
 
+    // Grandpa listens when possible; the device's own recognition is the backup.
+    var grandpaListens = CAN_RECORD;
     if (mic && CAN_RECORD) {
       mic.addEventListener("click", function () {
+        if (!grandpaListens) return;
         unlockAudio();
         if (recorder) { recorder.stop(); return; }
         if (busy) return;
@@ -557,9 +563,12 @@
         input.value = "";
         startRecording();
       });
-    } else if (mic) {
+    }
+    if (mic && Recognition) {
       var heard = "";
       mic.addEventListener("click", function () {
+        if (grandpaListens) return;
+        unlockAudio();
         if (rec) { rec.stop(); return; }
         if (busy) return;
         stopSpeaking();
