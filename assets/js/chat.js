@@ -20,6 +20,7 @@
   };
 
   var WHATSAPP = "231779230549";
+  var ICON = "assets/img/chat-jesus-96.webp", ICON_2X = "assets/img/chat-jesus-192.webp";
 
   /* ---------------- Built-in answers (work with no API) ---------------- */
   var GOSPEL =
@@ -117,14 +118,14 @@
 
   /* ---------------- Styles ---------------- */
   var css = [
-    ".clc-chat-btn{position:fixed;right:20px;bottom:20px;z-index:250;display:flex;align-items:center;gap:10px;padding:14px 20px 14px 16px;border:0;border-radius:999px;background:var(--gold,#f4b400);color:var(--navy,#0b1b3f);font:700 16px/1 var(--sans,system-ui);box-shadow:0 14px 34px -10px rgba(11,27,63,.55);cursor:pointer;transition:transform .2s}",
+    ".clc-chat-btn{position:fixed;right:20px;bottom:20px;z-index:250;display:flex;align-items:center;gap:10px;padding:6px 20px 6px 6px;border:0;border-radius:999px;background:var(--gold,#f4b400);color:var(--navy,#0b1b3f);font:700 16px/1 var(--sans,system-ui);box-shadow:0 14px 34px -10px rgba(11,27,63,.55);cursor:pointer;transition:transform .2s}",
     ".clc-chat-btn:hover{transform:translateY(-2px)}",
-    ".clc-chat-btn svg{width:24px;height:24px}",
+    ".clc-chat-btn img{width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 2px #fff}",
     ".clc-chat-btn[aria-expanded=true]{display:none}",
     ".clc-chat{position:fixed;right:20px;bottom:20px;z-index:260;width:min(400px,calc(100vw - 24px));height:min(620px,calc(100dvh - 40px));display:flex;flex-direction:column;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 30px 80px -20px rgba(11,27,63,.55);font-family:var(--sans,system-ui);color:var(--ink,#141a2a)}",
     ".clc-chat[hidden]{display:none}",
     ".clc-chat-head{display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(135deg,var(--navy,#0b1b3f),var(--blue,#1a3fb0));color:#fff}",
-    ".clc-chat-head img{width:40px;height:40px;border-radius:50%;background:#fff;object-fit:contain}",
+    ".clc-chat-head img{width:46px;height:46px;border-radius:50%;box-shadow:0 0 0 2px var(--gold,#f4b400)}",
     ".clc-chat-head strong{display:block;font-family:var(--serif,Georgia);font-size:18px;line-height:1.2}",
     ".clc-chat-head span{font-size:13px;opacity:.8}",
     ".clc-chat-close{margin-left:auto;background:rgba(255,255,255,.14);border:0;color:#fff;width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer}",
@@ -147,7 +148,7 @@
     ".clc-chat-form button{border:0;border-radius:14px;background:var(--gold,#f4b400);color:var(--navy,#0b1b3f);width:48px;cursor:pointer;display:grid;place-items:center}",
     ".clc-chat-form button:disabled{opacity:.5;cursor:default}",
     ".clc-chat-note{padding:0 14px 10px;font-size:11.5px;color:var(--muted,#5b6478);background:var(--ivory,#fbf8f1);text-align:center}",
-    "@media (max-width:520px){.clc-chat.clc-started .clc-chips{display:none}.clc-chat{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}.clc-chat-btn{right:14px;bottom:14px;padding:13px}.clc-chat-btn .clc-label{display:none}}",
+    "@media (max-width:520px){.clc-chat.clc-started .clc-chips{display:none}.clc-chat{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0}.clc-chat-btn{right:14px;bottom:14px;padding:4px}.clc-chat-btn img{width:60px;height:60px}.clc-chat-btn .clc-label{display:none}}",
     "@media (prefers-reduced-motion:reduce){.clc-typing i{animation:none}.clc-chat-btn{transition:none}}"
   ].join("");
 
@@ -162,7 +163,8 @@
     btn.type = "button";
     btn.setAttribute("aria-expanded", "false");
     btn.setAttribute("aria-controls", "clc-chat");
-    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M12 8v6M9 10.5h6"/></svg><span class="clc-label">Ask us anything</span>';
+    btn.setAttribute("aria-label", "Ask us anything: open chat");
+    btn.innerHTML = '<img src="' + ICON + '" srcset="' + ICON + ' 1x, ' + ICON_2X + ' 2x" width="52" height="52" alt=""><span class="clc-label">Ask us anything</span>';
 
     var panel = document.createElement("section");
     panel.className = "clc-chat";
@@ -171,7 +173,7 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "Chat with Christ Laborers Church");
     panel.innerHTML =
-      '<div class="clc-chat-head"><img src="assets/img/logo-sm.webp" alt=""><div><strong>Ask Christ Laborers</strong><span>Church help &amp; the Good News</span></div>' +
+      '<div class="clc-chat-head"><img src="' + ICON + '" srcset="' + ICON + ' 1x, ' + ICON_2X + ' 2x" width="46" height="46" alt=""><div><strong>Ask Christ Laborers</strong><span>Church help &amp; the Good News</span></div>' +
       '<button class="clc-chat-close" type="button" aria-label="Close chat">×</button></div>' +
       '<div class="clc-chat-log" aria-live="polite"></div>' +
       '<div class="clc-chips"></div>' +
