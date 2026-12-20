@@ -137,17 +137,29 @@
       .replace(/\+231 ?(\d{3}) ?(\d{3}) ?(\d{3})/g, "plus 2 3 1, $1, $2, $3")
       .trim();
   }
+  // A warm, older-sounding male voice where the device has one ("Grandpa"):
+  // male voices first, then the clearest English voice, spoken a little
+  // slower and deeper. Voice names differ by phone and browser.
+  var MALE = /\b(male|man|guy|david|mark|george|james|daniel|arthur|aaron|alex|fred|oliver|thomas|ryan|eric|brian|christopher|andrew|roger|steffan|william|liam|abeo|chilemba|ezinne?)\b|-x-(iol|iom|tpd|gbd|rjs)-|en-ng-x-tfb/i;
+  var FEMALE = /\b(female|woman|zira|susan|hazel|samantha|karen|moira|tessa|victoria|fiona|serena|kate|libby|sonia|aria|jenny|emma|ava|michelle)\b/i;
+  var GOOD = /google|natural|neural|online|premium|enhanced/i;
   function pickVoice() {
-    var voices = synth.getVoices();
-    var prefs = ["en-NG", "en-GB", "en-US", "en"];
-    for (var i = 0; i < prefs.length; i++) {
-      var list = voices.filter(function (v) { return v.lang && v.lang.replace("_", "-").indexOf(prefs[i]) === 0; });
-      var good = list.filter(function (v) { return /google|natural|premium|enhanced/i.test(v.name); });
-      if (good.length) return good[0];
-      if (list.length) return list[0];
+    var voices = synth.getVoices().filter(function (v) { return /^en/i.test(v.lang || ""); });
+    if (!voices.length) return null;
+    function score(v) {
+      var lang = (v.lang || "").replace("_", "-");
+      var n = v.name + " " + (v.voiceURI || "");
+      var sc = 0;
+      if (MALE.test(n)) sc += 100;
+      if (FEMALE.test(n)) sc -= 100;
+      if (GOOD.test(n)) sc += 20;
+      if (/^en-NG/i.test(lang)) sc += 15; else if (/^en-GB/i.test(lang)) sc += 10; else if (/^en-US/i.test(lang)) sc += 8;
+      if (v.localService) sc += 2;
+      return sc;
     }
-    return null;
+    return voices.slice().sort(function (a, b) { return score(b) - score(a); })[0];
   }
+
   // Long text is spoken in short pieces: some phones stop reading after ~15 seconds otherwise.
   function chunks(text) {
     var parts = text.match(/[^.!?;:]+[.!?;:]*/g) || [text], out = [], cur = "";
@@ -180,7 +192,8 @@
     pieces.forEach(function (piece, i) {
       var u = new SpeechSynthesisUtterance(piece);
       if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "en-US";
-      u.rate = 0.95;
+      u.rate = 0.88;   // unhurried, like an elder telling a story
+      u.pitch = 0.8;   // a little deeper
       if (i === pieces.length - 1) u.onend = u.onerror = function () { if (speakingBtn === btn) { setListenState(btn, false); speakingBtn = null; } };
       synth.speak(u);
     });
