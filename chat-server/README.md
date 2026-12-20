@@ -25,6 +25,12 @@ functions hold the Grandpa AI key, so the key is never in the web page:
    ```
    Then run `./stamp-assets.sh`, commit and push.
 
+## Fewer builds
+
+`vercel.json` tells Vercel to skip building when a push changes only the
+website and nothing in `chat-server/`, so website updates don't use up
+Vercel's daily build limit.
+
 ## Voice settings (optional)
 
 Add these in Vercel → Settings → Environment Variables, then redeploy:

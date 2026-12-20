@@ -132,6 +132,34 @@
   var speakingBtn = null;
   var CAN_RECORD = !!(CHAT_CONFIG.listenEndpoint && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 
+  // Is Grandpa's voice online? A quick, free check when the chat opens (no
+  // credit is used). If it is not, the phone's own voice is used straight away,
+  // so Listen answers at once, also on iPhones, which only speak right after a tap.
+  var grandpaVoice = { speak: !!CHAT_CONFIG.speakEndpoint, listen: CAN_RECORD };
+  var VOICE_KEY = "clcGrandpaVoice";
+  function checkGrandpaVoice() {
+    if (!CHAT_CONFIG.speakEndpoint) return;
+    try {
+      var saved = JSON.parse(sessionStorage.getItem(VOICE_KEY) || "null");
+      if (saved && Date.now() - saved.t < 5 * 60 * 1000) { apply(saved); return; }
+    } catch (e) {}
+    function probe(url) {
+      // The server answers a GET with "use POST" (405); a missing address gives 404.
+      return fetch(url, { method: "GET", cache: "no-store" })
+        .then(function (r) { return r.status !== 404; })
+        .catch(function () { return false; });
+    }
+    function apply(v) {
+      grandpaVoice.speak = v.speak;
+      grandpaVoice.listen = CAN_RECORD && v.listen;
+    }
+    Promise.all([probe(CHAT_CONFIG.speakEndpoint), probe(CHAT_CONFIG.listenEndpoint)]).then(function (res) {
+      var v = { speak: res[0], listen: res[1], t: Date.now() };
+      apply(v);
+      try { sessionStorage.setItem(VOICE_KEY, JSON.stringify(v)); } catch (e) {}
+    });
+  }
+
   function plainText(markdown) {
     return markdown
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
@@ -208,7 +236,7 @@
     var text = plainText(markdown);
     if (!text) return;
     speakingBtn = btn || null;
-    if (!CHAT_CONFIG.speakEndpoint || !player) return deviceSpeak(text, btn);
+    if (!CHAT_CONFIG.speakEndpoint || !player || !grandpaVoice.speak) return deviceSpeak(text, btn);
     var token = speakToken;
     var cached = btn && btn.dataset.audio;
     setListenState(btn, cached ? true : "loading");
@@ -226,6 +254,7 @@
     }).catch(function (e) {
       if (token !== speakToken) return;
       console.warn("Grandpa voice unavailable, using the device voice:", e);
+      grandpaVoice.speak = false;
       deviceSpeak(text, btn);
     });
   }
@@ -462,6 +491,7 @@
 
     function open() {
       hideBubble();
+      checkGrandpaVoice();
       panel.hidden = false;
       btn.setAttribute("aria-expanded", "true");
       if (!log.children.length) {
@@ -517,7 +547,7 @@
         .catch(function (e) {
           console.warn("Grandpa listening unavailable:", e);
           if (Recognition) {
-            grandpaListens = false;   // use the device's own recognition from now on
+            grandpaVoice.listen = false;   // use the device's own recognition from now on
             input.placeholder = "Sorry, I couldn't hear that. Tap the mic and try again.";
           } else input.placeholder = "Sorry, I couldn't hear that. Please type your question.";
         })
@@ -552,10 +582,13 @@
     }
 
     // Grandpa listens when possible; the device's own recognition is the backup.
-    var grandpaListens = CAN_RECORD;
+
     if (mic && CAN_RECORD) {
       mic.addEventListener("click", function () {
-        if (!grandpaListens) return;
+        if (!grandpaVoice.listen) {
+          if (!Recognition) input.placeholder = "Voice questions aren't available right now. Please type.";
+          return;
+        }
         unlockAudio();
         if (recorder) { recorder.stop(); return; }
         if (busy) return;
@@ -567,7 +600,7 @@
     if (mic && Recognition) {
       var heard = "";
       mic.addEventListener("click", function () {
-        if (grandpaListens) return;
+        if (grandpaVoice.listen) return;
         unlockAudio();
         if (rec) { rec.stop(); return; }
         if (busy) return;
