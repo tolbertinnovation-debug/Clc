@@ -15,7 +15,7 @@
     // Address of the chat server in chat-server/ (deployed on Vercel), e.g.
     // "https://clc-chat.vercel.app/api/ask". It holds the Grandpa AI key, so
     // no key is ever in this file. Leave empty to use only the built-in answers.
-    endpoint: "",
+    endpoint: "https://clc-chat-server.vercel.app/api/ask",
     maxHistory: 12
   };
 
